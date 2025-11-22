@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Quản lý 200 BĐS - V3 FULL</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/photoswipe@4.1.3/dist/photoswipe.css">
+  <link rel="stylesheet" href="https://unpkg.com/photoswipe@4.1.3/dist/default-skin/default-skin.css">
+  <script src="https://unpkg.com/photoswipe@4.1.3/dist/photoswipe.min.js"></script>
+  <script src="https://unpkg.com/photoswipe@4.1.3/dist/photoswipe-ui-default.min.js"></script>
+  <style>
+    .card-img { height:200px; object-fit:cover; border-radius:8px 0 0 8px; }
+    .thumb { width:64px; height:64px; object-fit:cover; border-radius:6px; }
+    @media (max-width:640px){ .card-img{ height:140px; } }
+    .pswp__caption__center { text-align:left; }
+  </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+  <div class="max-w-7xl mx-auto p-6">
+    <header class="flex items-center justify-between mb-6">
+      <div>
+        <h1 class="text-2xl font-bold">Quản lý 200 BĐS (V3)</h1>
+        <p class="text-sm text-gray-600">Modal Add/Edit — IndexedDB — PhotoSwipe</p>
+      </div>
+      <div class="flex gap-2">
+        <button id="exportBtn" class="px-3 py-2 bg-indigo-600 text-white rounded">Xuất JSON</button>
+        <label class="px-3 py-2 bg-green-600 text-white rounded cursor-pointer">
+          <input id="importFile" type="file" accept="application/json" class="hidden"> Nhập JSON
+        </label>
+      </div>
+    </header>
+
+    <section class="bg-white p-4 rounded shadow">
+      <div class="flex items-center justify-between gap-4 mb-4">
+        <div class="flex gap-2 items-center flex-1">
+          <input id="search" placeholder="Tìm theo tiêu đề, địa chỉ..." class="p-2 border rounded w-full">
+          <select id="filterDistrict" class="p-2 border rounded"></select>
+          <select id="sortBy" class="p-2 border rounded">
+            <option value="new">Mới nhất</option>
+            <option value="priceAsc">Giá tăng dần</option>
+            <option value="priceDesc">Giá giảm dần</option>
+          </select>
+        </div>
+        <div class="flex gap-2 items-center">
+          <span id="countBadge" class="text-sm text-gray-600">0 / 200</span>
+          <button id="clearAll" class="px-3 py-2 bg-red-500 text-white rounded">Xóa tất cả</button>
+        </div>
+      </div>
+
+      <hr class="my-3">
+      <div id="cards" class="space-y-4"></div>
+      <div id="empty" class="text-center text-gray-500 p-6">Chưa có BĐS nào — nhấn nút Thêm để đăng tin.</div>
+    </section>
+
+    <footer class="text-sm text-gray-500 mt-6">Ghi chú: Dữ liệu lưu trong trình duyệt (IndexedDB). Deploy miễn phí: GitHub Pages / Netlify.</footer>
+  </div>
+
+  <!-- Floating Add Button -->
+  <button id="openAdd" title="Thêm BĐS" class="fixed right-6 bottom-6 bg-rose-600 text-white w-14 h-14 rounded-full shadow-lg flex items-center justify-center text-2xl">+</button>
+
+  <!-- Modal Add/Edit -->
+  <div id="modal" class="fixed inset-0 bg-black bg-opacity-40 hidden items-center justify-center z-50">
+    <div class="bg-white w-full max-w-3xl rounded p-4 max-h-[90vh] overflow-auto">
+      <div class="flex items-center justify-between mb-2">
+        <h2 id="modalTitle" class="font-semibold">Thêm / Sửa BĐS</h2>
+        <button id="closeModalBtn" class="px-3 py-1 bg-gray-200 rounded">Đóng</button>
+      </div>
+
+      <form id="propForm" class="space-y-2">
+        <input type="hidden" id="propId">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+          <label class="block"><span class="text-sm">Tiêu đề</span><input id="title" required class="block w-full mt-1 p-2 border rounded" placeholder="Phòng trọ, căn hộ..."></label>
+          <label class="block"><span class="text-sm">Giá (VNĐ)</span><input id="price" type="number" required class="block w-full mt-1 p-2 border rounded" placeholder="3500000"></label>
+          <label class="block"><span class="text-sm">Dự án</span><input id="project" class="block w-full mt-1 p-2 border rounded" placeholder="Vinhomes, Masteri..."></label>
+          <label class="block"><span class="text-sm">Quận / Khu vực</span>
+            <select id="districtInput" class="block w-full mt-1 p-2 border rounded"></select>
+          </label>
+          <label class="block"><span class="text-sm">Địa chỉ</span><input id="address" class="block w-full mt-1 p-2 border rounded" placeholder="Số nhà, đường"></label>
+          <label class="block"><span class="text-sm">Diện tích (m²)</span><input id="area" type="number" class="block w-full mt-1 p-2 border rounded" placeholder="25"></label>
+          <label class="block"><span class="text-sm">Diện tích đất (m²)</span><input id="landArea" type="number" class="block w-full mt-1 p-2 border rounded" placeholder="50"></label>
+          <label class="block"><span class="text-sm">Số phòng / phòng ngủ</span><input id="beds" type="number" class="block w-full mt-1 p-2 border rounded" placeholder="1"></label>
+          <label class="block"><span class="text-sm">Điện nước (ghi chú)</span><input id="utilities" class="block w-full mt-1 p-2 border rounded" placeholder="Điện 3.500/kWh, nước 20.000/m³..."></label>
+          <label class="block"><span class="text-sm">Liên hệ chủ nhà</span><input id="contact" class="block w-full mt-1 p-2 border rounded" placeholder="SĐT hoặc Zalo"></label>
+          <label class="block md:col-span-2"><span class="text-sm">Mô tả</span><textarea id="desc" rows="3" class="block w-full mt-1 p-2 border rounded" placeholder="Mô tả ngắn"></textarea></label>
+          <label class="block md:col-span-2"><span class="text-sm">Ảnh (tối đa 8 ảnh) — sẽ được lưu offline</span><input id="images" type="file" accept="image/*" multiple class="block w-full mt-1"><div id="preview" class="flex gap-2 mt-2 flex-wrap"></div></label>
+        </div>
+
+        <div class="flex gap-2 mt-3">
+          <button type="submit" class="flex-1 px-4 py-2 bg-blue-600 text-white rounded">Lưu</button>
+          <button type="button" id="resetBtn" class="px-4 py-2 bg-gray-200 rounded">Clear</button>
+        </div>
+        <p id="limitNote" class="text-xs text-red-600 mt-2"></p>
+      </form>
+    </div>
+  </div>
+
+  <!-- Detail view -->
+  <div id="detailView" class="fixed inset-0 bg-white z-50 overflow-auto p-6 hidden">
+    <div class="max-w-5xl mx-auto">
+      <button id="backBtn" class="mb-4 px-3 py-2 bg-gray-200 rounded">← Quay lại</button>
+      <div id="detailContent" class="bg-white rounded shadow p-4"></div>
+    </div>
+  </div>
+
+  <!-- PhotoSwipe core HTML -->
+  <div class="pswp" tabindex="-1" role="dialog" aria-hidden="true">
+      <div class="pswp__bg"></div>
+      <div class="pswp__scroll-wrap">
+          <div class="pswp__container">
+              <div class="pswp__item"></div>
+              <div class="pswp__item"></div>
+              <div class="pswp__item"></div>
+          </div>
+          <div class="pswp__ui pswp__ui--hidden">
+              <div class="pswp__top-bar">
+                  <div class="pswp__counter"></div>
+                  <button class="pswp__button pswp__button--close" title="Close (Esc)"></button>
+                  <button class="pswp__button pswp__button--fs" title="Toggle fullscreen"></button>
+                  <button class="pswp__button pswp__button--zoom" title="Zoom in/out"></button>
+                  <div class="pswp__preloader">
+                      <div class="pswp__preloader__icn">
+                        <div class="pswp__preloader__cut">
+                          <div class="pswp__preloader__donut"></div>
+                        </div>
+                      </div>
+                  </div>
+              </div>
+              <div class="pswp__share-modal pswp__share-modal--hidden pswp__single-tap">
+                  <div class="pswp__share-tooltip"></div>
+              </div>
+              <button class="pswp__button pswp__button--arrow--left" title="Previous (arrow left)"></button>
+              <button class="pswp__button pswp__button--arrow--right" title="Next (arrow right)"></button>
+              <div class="pswp__caption">
+                  <div class="pswp__caption__center"></div>
+              </div>
+          </div>
+      </div>
+  </div>
+
+<script>
+/* ============================
+    IndexedDB
+============================ */
+const DB_NAME = 'rentals-db-v3';
+const STORE = 'properties';
+let db;
+function openDB(){
+  return new Promise((resolve,reject)=>{
+    const req = indexedDB.open(DB_NAME,1);
+    req.onupgradeneeded = e => {
+      const idb = e.target.result;
+      if(!idb.objectStoreNames.contains(STORE)){
+        const os = idb.createObjectStore(STORE,{keyPath:'id'});
+        os.createIndex('createdAt','createdAt');
+        os.createIndex('district','district');
+      }
+    };
+    req.onsuccess = e => { db = e.target.result; resolve(db); };
+    req.onerror = e => reject(e);
+  });
+}
+function idbGetAll(){ return new Promise((res,rej)=>{ const tx=db.transaction(STORE,'readonly'); const store=tx.objectStore(STORE); const rq=store.getAll(); rq.onsuccess=()=>res(rq.result||[]); rq.onerror=()=>rej(rq.error); }); }
+function idbPut(obj){ return new Promise((res,rej)=>{ const tx=db.transaction(STORE,'readwrite'); const store=tx.objectStore(STORE); const rq=store.put(obj); rq.onsuccess=()=>res(rq.result); rq.onerror=()=>rej(rq.error); }); }
+function idbDelete(id){ return new Promise((res,rej)=>{ const tx=db.transaction(STORE,'readwrite'); const store=tx.objectStore(STORE); const rq=store.delete(id); rq.onsuccess=()=>res(); rq.onerror=()=>rej(rq.error); }); }
+function idbClearAll(){ return new Promise((res,rej)=>{ const tx=db.transaction(STORE,'readwrite'); const store=tx.objectStore(STORE); const rq=store.clear(); rq.onsuccess=()=>res(); rq.onerror=()=>rej(rq.error); }); }
+
+function uid(){ return 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2,8); }
+function escapeHtml(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function formatPrice(n){ return n? n.toLocaleString('vi-VN') + '₫' : 'Thỏa thuận'; }
+function readFilesAsDataURLs(files, max=8){ const arr=Array.from(files).slice(0,max); return Promise.all(arr.map(f=>new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res({name:f.name,data:fr.result}); fr.onerror=rej; fr.readAsDataURL(f); }))); }
+
+/* HCMC districts */
+const HCMC_DISTRICTS = [
+  'Quận 1','Quận 2','Quận 3','Quận 4','Quận 5','Quận 6','Quận 7','Quận 8','Quận 9','Quận 10','Quận 11','Quận 12',
+  'Bình Thạnh','Gò Vấp','Phú Nhuận','Tân Bình','Tân Phú','Bình Tân',
+  'Thủ Đức','Bình Chánh','Nhà Bè','Hóc Môn','Củ Chi','Cần Giờ'
+];
+
+/* Main init */
+(async function(){
+  await openDB();
+  const cards=document.getElementById('cards');
+  const empty=document.getElementById('empty');
+  const countBadge=document.getElementById('countBadge');
+  const search=document.getElementById('search');
+  const filterDistrict=document.getElementById('filterDistrict');
+  const sortBy=document.getElementById('sortBy');
+  const exportBtn=document.getElementById('exportBtn');
+  const importFile=document.getElementById('importFile');
+  const clearAllBtn=document.getElementById('clearAll');
+
+  const modal=document.getElementById('modal');
+  const openAdd=document.getElementById('openAdd');
+  const closeModalBtn=document.getElementById('closeModalBtn');
+  const modalTitle=document.getElementById('modalTitle');
+
+  const propForm=document.getElementById('propForm');
+  const imagesInput=document.getElementById('images');
+  const preview=document.getElementById('preview');
+  const resetBtn=document.getElementById('resetBtn');
+  const districtInput=document.getElementById('districtInput');
+  const detailView=document.getElementById('detailView');
+  const detailContent=document.getElementById('detailContent');
+  const backBtn=document.getElementById('backBtn');
+
+  function populateDistricts(){
+    const opts = ['<option value="">-- Chọn quận --</option>'].concat(HCMC_DISTRICTS.map(d=>`<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`)).join('');
+    districtInput.innerHTML = opts;
+    filterDistrict.innerHTML = '<option value="">-- Tất cả quận --</option>' + HCMC_DISTRICTS.map(d=>`<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+  }
+  populateDistricts();
+
+  imagesInput.addEventListener('change', e=> showPreview(e.target.files));
+  function showPreview(files){ preview.innerHTML=''; if(!files || files.length===0) return; Array.from(files).slice(0,8).forEach(file=>{ const fr=new FileReader(); const img=document.createElement('img'); img.className='thumb'; fr.onload=e=>img.src=e.target.result; fr.readAsDataURL(file); preview.appendChild(img); }); }
+
+  function getFormData(){
+    return {
+      id: document.getElementById('propId').value || uid(),
+      title: document.getElementById('title').value.trim(),
+      price: Number(document.getElementById('price').value) || 0,
+      project: document.getElementById('project').value.trim(),
+      district: document.getElementById('districtInput').value.trim(),
+      address: document.getElementById('address').value.trim(),
+      area: Number(document.getElementById('area').value) || null,
+      landArea: Number(document.getElementById('landArea').value) || null,
+      beds: Number(document.getElementById('beds').value) || null,
+      utilities: document.getElementById('utilities').value.trim(),
+      contact: document.getElementById('contact').value.trim(),
+      desc: document.getElementById('desc').value.trim(),
+      images: [],
+      createdAt: Date.now(),
+    };
+  }
+
+  async function refreshList(){
+    const all = await idbGetAll();
+    const total = all.length;
+    countBadge.textContent = total + ' / 200';
+    document.getElementById('limitNote').textContent = total >= 200 ? 'Đã đạt giới hạn 200 BĐS — xóa bớt hoặc xuất & lưu ngoài.' : '';
+
+    let filtered = all;
+    const q = search.value.trim().toLowerCase();
+    if(q) filtered = filtered.filter(p => ((p.title||'') + ' ' + (p.address||'') + ' ' + (p.desc||'')).toLowerCase().includes(q));
+    const fd = filterDistrict.value; if(fd) filtered = filtered.filter(p=>p.district===fd);
+    const s = sortBy.value; if(s==='priceAsc') filtered.sort((a,b)=>a.price-b.price); else if(s==='priceDesc') filtered.sort((a,b)=>b.price-a.price); else filtered.sort((a,b)=>b.createdAt - a.createdAt);
+
+    cards.innerHTML = '';
+    if(filtered.length===0){ empty.style.display='block'; } else { empty.style.display='none'; }
+
+    filtered.forEach(p => {
+      const wrap = document.createElement('div'); wrap.className='bg-white rounded shadow flex overflow-hidden';
+      const left = document.createElement('div'); left.className='w-48 flex-shrink-0';
+      const img = document.createElement('img'); img.className='card-img';
+      img.src = (p.images && p.images[0] && p.images[0].data) || 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="100%" height="100%" fill="#e2e8f0"/></svg>';
+      left.appendChild(img);
+
+      const right = document.createElement('div'); right.className='p-4 flex-1';
+      const title = document.createElement('h3'); title.className='font-semibold text-lg'; title.textContent = p.title;
+      const meta = document.createElement('div'); meta.className='text-sm text-gray-600 mt-1';
+      meta.innerHTML = `Dự án: <span class="font-medium">${escapeHtml(p.project||'Không có')}</span> • ${escapeHtml(p.district||'')} • ${p.area? p.area + 'm²' : ''}`;
+      const priceLine = document.createElement('div'); priceLine.className='text-xl text-rose-600 font-bold mt-2'; priceLine.textContent = formatPrice(p.price);
+      const desc = document.createElement('p'); desc.className='text-sm mt-2 text-gray-700 line-clamp-3'; desc.textContent = p.desc;
+
+      const infoRow = document.createElement('div'); infoRow.className='flex items-center gap-3 mt-3';
+      const contact = document.createElement('div'); contact.className='text-sm text-gray-800'; contact.innerHTML = 'Liên hệ: <span class="font-medium">'+escapeHtml(p.contact||'')+'</span>';
+      const btnView = document.createElement('button'); btnView.className='ml-auto px-3 py-2 bg-blue-600 text-white rounded'; btnView.textContent='Xem chi tiết';
+      btnView.onclick = () => openDetail(p.id);
+
+      const actions = document.createElement('div'); actions.className='flex gap-2 mt-3';
+      const editBtn = document.createElement('button'); editBtn.className='px-2 py-1 bg-yellow-400 rounded'; editBtn.textContent='Sửa'; editBtn.onclick = () => { loadToForm(p.id); showModal(); };
+      const deleteBtn = document.createElement('button'); deleteBtn.className='px-2 py-1 bg-red-500 text-white rounded'; deleteBtn.textContent='Xóa'; deleteBtn.onclick = async () => { if(confirm('Xóa BĐS này?')){ await idbDelete(p.id); await refreshList(); } };
+
+      infoRow.appendChild(contact); infoRow.appendChild(btnView);
+      actions.appendChild(editBtn); actions.appendChild(deleteBtn);
+
+      right.appendChild(title); right.appendChild(meta); right.appendChild(priceLine); right.appendChild(desc); right.appendChild(infoRow); right.appendChild(actions);
+
+      wrap.appendChild(left); wrap.appendChild(right);
+      cards.appendChild(wrap);
+    });
+  }
+
+  async function loadToForm(id){ const all=await idbGetAll(); const p=all.find(x=>x.id===id); if(!p) return; document.getElementById('propId').value=p.id; document.getElementById('title').value=p.title||''; document.getElementById('price').value=p.price||''; document.getElementById('project').value=p.project||''; document.getElementById('districtInput').value=p.district||''; document.getElementById('address').value=p.address||''; document.getElementById('area').value=p.area||''; document.getElementById('landArea').value=p.landArea||''; document.getElementById('beds').value=p.beds||''; document.getElementById('utilities').value=p.utilities||''; document.getElementById('contact').value=p.contact||''; document.getElementById('desc').value=p.desc||''; preview.innerHTML=''; (p.images||[]).forEach(img=>{ const i=document.createElement('img'); i.className='thumb'; i.src=img.data; preview.appendChild(i); }); window.scrollTo({top:0,behavior:'smooth'}); }
+
+  propForm.addEventListener('submit', async e=>{ e.preventDefault(); const all=await idbGetAll(); if(!document.getElementById('propId').value && all.length>=200){ alert('Đã đạt giới hạn 200 BĐS.'); return; } const base=getFormData(); const files=imagesInput.files; if(files && files.length>0) base.images = await readFilesAsDataURLs(files,8); else { if(document.getElementById('propId').value){ const prev = all.find(x=>x.id===document.getElementById('propId').value); base.images = (prev && prev.images) || []; base.createdAt = (prev && prev.createdAt) || base.createdAt; } } await idbPut(base); propForm.reset(); preview.innerHTML=''; document.getElementById('propId').value=''; imagesInput.value=''; hideModal(); await refreshList(); });
+
+  resetBtn.addEventListener('click', ()=>{ propForm.reset(); preview.innerHTML=''; document.getElementById('propId').value=''; imagesInput.value=''; });
+  search.addEventListener('input', refreshList); filterDistrict.addEventListener('change', refreshList); sortBy.addEventListener('change', refreshList);
+
+  exportBtn.addEventListener('click', async ()=>{ const all=await idbGetAll(); const blob=new Blob([JSON.stringify({exportedAt:Date.now(),items:all},null,2)],{type:'application/json'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='bdss-export-'+(new Date().toISOString().slice(0,10))+'.json'; a.click(); URL.revokeObjectURL(url); });
+
+  importFile.addEventListener('change', async e=>{ const f=e.target.files[0]; if(!f) return; const txt=await f.text(); try{ const data=JSON.parse(txt); const items=Array.isArray(data)? data : (data.items||[]); if(!confirm('Nhập '+items.length+' BĐS vào dữ liệu cục bộ? (Sẽ ghi đè id trùng)')) return; for(const it of items){ if(!it.id) it.id = uid(); await idbPut(it); } alert('Nhập xong'); e.target.value=''; await refreshList(); }catch(err){ alert('File JSON không hợp lệ.'); } });
+
+  clearAllBtn.addEventListener('click', async ()=>{ if(confirm('Xóa toàn bộ dữ liệu trên trình duyệt?')){ await idbClearAll(); await refreshList(); alert('Đã xóa.'); } });
+
+  /* Modal controls */
+  function showModal(){ modal.classList.remove('hidden'); modal.style.display='flex'; }
+  function hideModal(){ modal.classList.add('hidden'); modal.style.display='none'; propForm.reset(); preview.innerHTML=''; document.getElementById('propId').value=''; imagesInput.value=''; }
+
+  openAdd.addEventListener('click', ()=>{ modalTitle.textContent='Thêm BĐS mới'; showModal(); });
+  closeModalBtn.addEventListener('click', ()=> hideModal());
+  modal.addEventListener('click', (e)=>{ if(e.target===modal) hideModal(); });
+
+  /* Detail & PhotoSwipe */
+  async function openDetail(id){
+    const all = await idbGetAll();
+    const p = all.find(x=>x.id===id);
+    if(!p) return;
+    detailContent.innerHTML = '';
+    const banner = document.createElement('div'); banner.className='mb-4';
+    const mainImg = document.createElement('img'); mainImg.className='w-full h-64 object-cover rounded'; mainImg.src = (p.images && p.images[0] && p.images[0].data) || '';
+    banner.appendChild(mainImg);
+
+    const thumbs = document.createElement('div'); thumbs.className='flex gap-2 mt-3 flex-wrap';
+    (p.images||[]).forEach((im,idx)=>{ const t=document.createElement('img'); t.className='thumb cursor-pointer'; t.src=im.data; t.onclick = ()=> openPhotoSwipe(p.images, idx); thumbs.appendChild(t); });
+
+    const infoBox = document.createElement('div'); infoBox.className='grid grid-cols-1 md:grid-cols-2 gap-4 mt-4';
+    const left = document.createElement('div'); left.innerHTML = `<h2 class="text-2xl font-bold">${escapeHtml(p.title)}</h2><div class="text-rose-600 text-xl font-bold mt-1">${formatPrice(p.price)}</div><div class="text-sm text-gray-600 mt-2">Dự án: <span class="font-medium">${escapeHtml(p.project||'Không có')}</span></div><div class="text-sm text-gray-600">Quận: <span class="font-medium">${escapeHtml(p.district||'')}</span></div><div class="text-sm text-gray-600">Địa chỉ: ${escapeHtml(p.address||'')}</div>`;
+    const right = document.createElement('div'); right.innerHTML = `<table class="w-full text-sm"><tr><td class="py-1 font-medium">Diện tích</td><td class="py-1">${p.area? p.area+' m²':'-'}</td></tr><tr><td class="py-1 font-medium">Diện tích đất</td><td class="py-1">${p.landArea? p.landArea+' m²':'-'}</td></tr><tr><td class="py-1 font-medium">Số phòng</td><td class="py-1">${p.beds||'-'}</td></tr><tr><td class="py-1 font-medium">Điện / Nước</td><td class="py-1">${escapeHtml(p.utilities||'-')}</td></tr><tr><td class="py-1 font-medium">Liên hệ</td><td class="py-1">${escapeHtml(p.contact||'-')}</td></tr></table>`;
+
+    const desc = document.createElement('div'); desc.className='mt-4 text-sm text-gray-700'; desc.innerHTML = `<h3 class="font-semibold mb-1">Mô tả</h3><div>${escapeHtml(p.desc||'')}</div>`;
+
+    const actions = document.createElement('div'); actions.className='flex gap-2 mt-4';
+    const editBtn = document.createElement('button'); editBtn.className='px-3 py-2 bg-yellow-400 rounded'; editBtn.textContent='Sửa'; editBtn.onclick = ()=>{ loadToForm(p.id); hideDetail(); showModal(); };
+    const deleteBtn = document.createElement('button'); deleteBtn.className='px-3 py-2 bg-red-500 text-white rounded'; deleteBtn.textContent='Xóa'; deleteBtn.onclick = async ()=>{ if(confirm('Xóa BĐS này?')){ await idbDelete(p.id); await refreshList(); hideDetail(); } };
+
+    actions.appendChild(editBtn); actions.appendChild(deleteBtn);
+
+    detailContent.appendChild(banner); detailContent.appendChild(thumbs); detailContent.appendChild(infoBox); infoBox.appendChild(left); infoBox.appendChild(right); detailContent.appendChild(desc); detailContent.appendChild(actions);
+
+    detailView.classList.remove('hidden');
+    history.pushState({detail:id}, '', '#detail='+id);
+  }
+
+  function hideDetail(){ detailView.classList.add('hidden'); history.pushState({}, '', location.pathname); }
+
+  backBtn.addEventListener('click', ()=> hideDetail());
+  window.addEventListener('popstate', (e)=>{ if(!location.hash.startsWith('#detail=')) hideDetail(); });
+
+  function openPhotoSwipe(images, index){
+    if(!images || images.length===0) return;
+    const pswpElement = document.querySelectorAll('.pswp')[0];
+    const items = images.map(im => {
+      const img = new Image(); img.src = im.data;
+      return { src: im.data, w: img.naturalWidth || 1200, h: img.naturalHeight || 900, title: im.name || '' };
+    });
+    const options = { index: index || 0, bgOpacity:0.9, showHideOpacity:true };
+    const gallery = new PhotoSwipe( pswpElement, PhotoSwipeUI_Default, items, options );
+    gallery.init();
+  }
+
+  async function deleteDetailItem(id){ if(confirm('Xóa BĐS này?')){ await idbDelete(id); await refreshList(); hideDetail(); } }
+
+  if(location.hash.startsWith('#detail=')){ const id = location.hash.split('=')[1]; setTimeout(()=> openDetail(id), 200); }
+
+  await refreshList();
+
+  if(!('indexedDB' in window)) alert('Trình duyệt này không hỗ trợ IndexedDB. Vui lòng dùng Chrome/Edge/Firefox mới nhất.');
+})();
+</script>
+</body>
+</html>
